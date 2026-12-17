@@ -1,0 +1,35 @@
+const TOKEN_KEY = 'linear-algebra-token'
+const USER_KEY = 'linear-algebra-user'
+
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY) || ''
+}
+
+export function saveToken(token) {
+  localStorage.setItem(TOKEN_KEY, token)
+}
+
+export function clearToken() {
+  localStorage.removeItem(TOKEN_KEY)
+}
+
+export function getUser() {
+  const raw = localStorage.getItem(USER_KEY)
+  if (!raw) {
+    return null
+  }
+  try {
+    return JSON.parse(raw)
+  } catch (error) {
+    localStorage.removeItem(USER_KEY)
+    return null
+  }
+}
+
+export function saveUser(user) {
+  localStorage.setItem(USER_KEY, JSON.stringify(user))
+}
+
+export function clearUser() {
+  localStorage.removeItem(USER_KEY)
+}
