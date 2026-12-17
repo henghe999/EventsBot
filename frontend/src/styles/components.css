@@ -1,0 +1,628 @@
+/* ==========================================================================
+   Shared Editorial Puzzle Primitives
+   ========================================================================== */
+
+.page-stack {
+  display: grid;
+  gap: 28px;
+  min-width: 0;
+}
+
+.section-block {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.section-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.page-heading {
+  font-size: clamp(24px, 3.6vw, 32px);
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.muted-text {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.caption-text {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.empty-dash {
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-weight: 300;
+}
+
+/* Containers: flat paper / warm gray field — never nest cards inside cards */
+.field-box {
+  background: var(--field);
+  border-radius: var(--radius-card);
+  padding: 24px;
+  min-width: 0;
+}
+
+.rule-box {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  padding: 20px;
+  min-width: 0;
+}
+
+.hairline-divider {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 0;
+}
+
+.heavy-divider {
+  border: 0;
+  border-top: 2px solid var(--ink);
+  margin: 0;
+}
+
+/* Buttons: Pill actions only */
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: var(--radius-pill);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease, transform 100ms ease;
+}
+
+.pill-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.pill-btn.sm {
+  min-height: 36px;
+  padding: 0 15px;
+  font-size: 13px;
+}
+
+.pill-btn.lg {
+  min-height: 48px;
+  padding: 0 28px;
+  font-size: 15px;
+}
+
+.pill-primary {
+  background: var(--ink);
+  color: var(--paper);
+  border: 1.5px solid var(--ink);
+}
+
+.pill-primary:hover:not(:disabled) {
+  opacity: 0.86;
+}
+
+.pill-outline {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+}
+
+.pill-outline:hover:not(:disabled) {
+  background: var(--paper-subtle);
+}
+
+.pill-subtle {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
+
+.pill-subtle:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--paper-subtle);
+}
+
+.pill-danger {
+  background: var(--paper);
+  color: var(--danger-ink);
+  border: 1.5px solid var(--danger-rule);
+}
+
+.pill-danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger-ink);
+}
+
+.action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Grammar 1: Strict Square Judgment Tiles (radius 0) */
+.tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-tile);
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.tile-green {
+  background: var(--tile-green);
+  color: #ffffff;
+  border: 1.5px solid var(--tile-green);
+}
+
+.tile-yellow {
+  background: var(--tile-yellow);
+  color: #ffffff;
+  border: 1.5px solid var(--tile-yellow);
+}
+
+.tile-gray {
+  background: var(--tile-gray);
+  color: #ffffff;
+  border: 1.5px solid var(--tile-gray);
+}
+
+.tile-ink {
+  background: var(--ink);
+  color: #ffffff;
+  border: 1.5px solid var(--ink);
+}
+
+.tile-current {
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+}
+
+.tile-empty {
+  background: var(--paper);
+  color: var(--ink-2);
+  border: 1.5px solid var(--rule);
+}
+
+.tile-flip {
+  animation: tile-flip 220ms ease-out;
+}
+
+/* Grammar 2: Connections-Style Grouping Bands (8px radius, #121213 text, zero purple) */
+.band {
+  border-radius: var(--radius-band);
+  color: var(--ink);
+}
+
+.band-yellow {
+  background: var(--band-yellow);
+}
+
+.band-green {
+  background: var(--band-green);
+}
+
+.band-blue {
+  background: var(--band-blue);
+}
+
+.band-terracotta {
+  background: var(--band-terracotta);
+}
+
+/* Small 30px colored icon tile (6px radius, dark ink icon) */
+.icon-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-key);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+/* Segmented Pill Tabs */
+.segment-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.segment-tab {
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.segment-tab:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.segment-tab.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+/* Stats Quartet (4 large slab numerals + 12px labels, zero boxes) */
+.stats-quartet {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 18px 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  text-align: center;
+}
+
+.stats-quartet.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.stat-cell {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  min-width: 0;
+}
+
+.stat-num {
+  font-family: var(--font-slab);
+  font-size: clamp(24px, 3.2vw, 32px);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+/* Hairline Newspaper Lists */
+.hairline-list {
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.hairline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+  min-width: 0;
+}
+
+.hairline-row:last-child {
+  border-bottom: 0;
+}
+
+/* Color Legend Row (Tiles speak for themselves) */
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+}
+
+/* Forms */
+.form-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.form-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.field-group {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.text-input,
+.select-input,
+.textarea-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--rule);
+  border-radius: var(--radius-key);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  transition: border-color 140ms ease;
+}
+
+.text-input:focus,
+.select-input:focus,
+.textarea-input:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.text-input::placeholder,
+.textarea-input::placeholder {
+  color: var(--ink-3);
+}
+
+.textarea-input {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.input-with-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-with-toggle .text-input {
+  padding-right: 42px;
+}
+
+.input-toggle-btn {
+  position: absolute;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-key);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+}
+
+.input-toggle-btn:hover {
+  color: var(--ink);
+  background: var(--paper-subtle);
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.filter-bar .text-input,
+.filter-bar .select-input {
+  width: auto;
+  min-width: 140px;
+  flex: 1 1 150px;
+  min-height: 40px;
+  padding: 8px 12px;
+}
+
+/* Status Indicators (Data labels — never styled as pill buttons) */
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.status-square {
+  width: 9px;
+  height: 9px;
+  border-radius: 0;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.status-square.on {
+  background: var(--tile-green);
+}
+
+.status-square.warn {
+  background: var(--tile-yellow);
+}
+
+.status-square.off {
+  background: var(--tile-gray);
+}
+
+.delta-pos {
+  color: var(--success-ink);
+  font-weight: 700;
+}
+
+.delta-neg {
+  color: var(--danger-ink);
+  font-weight: 700;
+}
+
+/* Inline Notice Strip */
+.notice-strip {
+  padding: 12px 14px;
+  border-radius: var(--radius-band);
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--rule);
+  background: var(--paper-subtle);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notice-strip.error {
+  background: var(--danger-bg);
+  border-color: var(--danger-rule);
+  color: var(--danger-ink);
+}
+
+.notice-strip.success {
+  background: var(--success-bg);
+  border-color: var(--success-rule);
+  color: var(--success-ink);
+}
+
+/* Rich Question HTML (Preserves Chaoxing formula images, tables, sub/sup) */
+.question-html {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.65;
+  color: var(--ink);
+}
+
+.question-html :where(p, div, ul, ol, table) {
+  margin: 0.35em 0;
+}
+
+.question-html :where(p:first-child, div:first-child) {
+  margin-top: 0;
+}
+
+.question-html :where(p:last-child, div:last-child) {
+  margin-bottom: 0;
+}
+
+.question-html :where(img) {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+
+.question-html :where(img.image-load-failed) {
+  display: none;
+}
+
+.question-html :where(table) {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  border-collapse: collapse;
+  overflow-x: auto;
+}
+
+.question-html :where(td, th) {
+  padding: 4px 8px;
+  border: 1px solid var(--rule);
+  vertical-align: middle;
+}
+
+/* Compact thumbnail preview for Teacher question table */
+.question-html-compact {
+  max-height: 54px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.45;
+  position: relative;
+}
+
+.question-html-compact :where(img) {
+  max-height: 36px;
+  width: auto;
+}
+
+@media (max-width: 768px) {
+  .stats-quartet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-quartet.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .form-two-col {
+    grid-template-columns: 1fr;
+  }
+
+  .field-box {
+    padding: 18px;
+  }
+
+  .rule-box {
+    padding: 16px;
+  }
+
+  .hairline-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .segment-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .segment-tabs::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .action-row > .pill-btn {
+    flex: 1 1 auto;
+  }
+}

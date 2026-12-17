@@ -85,6 +85,7 @@ public class QuizService {
         return currentPayload(session, studentId);
     }
 
+    @Transactional
     public Map<String, Object> getCurrent(Long studentId, Long sessionId) {
         QuizSession session = loadOwnedSession(studentId, sessionId);
         return currentPayload(session, studentId);
@@ -146,6 +147,12 @@ public class QuizService {
             if (session.getAnsweredItems() >= session.getTotalItems()) {
                 finalizeSession(session, loadStudent(studentId));
                 response.put("result", buildResultData(sessionId, studentId));
+                response.put("hasNextQuestion", false);
+            } else if (Boolean.TRUE.equals(request.getDeferNextQuestion())) {
+                session.setStatus("IN_PROGRESS");
+                quizMapper.updateSessionProgress(session);
+                response.put("hasNextQuestion", true);
+                response.put("nextItemNo", session.getAnsweredItems() + 1);
             } else {
                 List<QuizSessionItem> items = quizMapper.listSessionItems(sessionId);
                 List<AnswerRecord> answers = quizMapper.listAnswerRecords(sessionId);
@@ -153,8 +160,12 @@ public class QuizService {
                 QuizSessionItem nextSessionItem = createSessionItem(sessionId, session.getAnsweredItems() + 1, selectedQuestion);
                 session.setStatus("IN_PROGRESS");
                 quizMapper.updateSessionProgress(session);
+                response.put("hasNextQuestion", true);
+                response.put("nextItemNo", session.getAnsweredItems() + 1);
                 response.put("nextQuestion", buildQuestionPayload(sessionId, session.getAnsweredItems() + 1, selectedQuestion, nextSessionItem));
             }
+            response.put("answeredItems", session.getAnsweredItems());
+            response.put("totalItems", session.getTotalItems());
             return response;
         } finally {
             stringRedisTemplate.delete(lockKey);
@@ -219,10 +230,12 @@ public class QuizService {
             return buildResultData(session.getId(), studentId);
         }
         int currentItemNo = session.getAnsweredItems() + 1;
-        QuizSessionItem sessionItem = quizMapper.findSessionItem(session.getId(), currentItemNo)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "当前题目不存在"));
+        QuizSessionItem sessionItem = ensureSessionItemServed(session, studentId, currentItemNo);
         Map<String, Object> question = JsonUtil.fromJson(sessionItem.getQuestionSnapshot(), new TypeReference<LinkedHashMap<String, Object>>() {
         });
+        int fullTimeSeconds = systemConfigService.getInt("score.fullTimeSeconds");
+        int zeroTimeSeconds = systemConfigService.getInt("score.zeroTimeSeconds");
+
         Map<String, Object> progress = new HashMap<>();
         progress.put("sessionId", session.getId());
         progress.put("itemNo", currentItemNo);
@@ -230,6 +243,8 @@ public class QuizService {
         progress.put("totalItems", session.getTotalItems());
         progress.put("elapsedSeconds", elapsedSeconds(sessionItem.getServedAt()));
         progress.put("servedAt", sessionItem.getServedAt());
+        progress.put("fullTimeSeconds", fullTimeSeconds);
+        progress.put("zeroTimeSeconds", zeroTimeSeconds);
 
         Map<String, Object> data = new HashMap<>();
         data.put("sessionId", session.getId());
@@ -238,7 +253,60 @@ public class QuizService {
         data.put("progress", progress);
         data.put("elapsedSeconds", progress.get("elapsedSeconds"));
         data.put("servedAt", sessionItem.getServedAt());
+        data.put("answeredSummary", buildAnsweredSummary(session.getId()));
         return data;
+    }
+
+    private QuizSessionItem ensureSessionItemServed(QuizSession session, Long studentId, int itemNo) {
+        QuizSessionItem existing = quizMapper.findSessionItem(session.getId(), itemNo).orElse(null);
+        if (existing != null) {
+            return existing;
+        }
+        String lockKey = "quiz:serve:lock:" + session.getId() + ":" + itemNo;
+        Boolean locked = stringRedisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(10));
+        if (Boolean.FALSE.equals(locked)) {
+            return quizMapper.findSessionItem(session.getId(), itemNo)
+                .orElseThrow(() -> new BusinessException(ErrorCode.CONFLICT, "正在生成下一题，请稍候"));
+        }
+        try {
+            QuizSessionItem doubleChecked = quizMapper.findSessionItem(session.getId(), itemNo).orElse(null);
+            if (doubleChecked != null) {
+                return doubleChecked;
+            }
+            List<QuizSessionItem> items = quizMapper.listSessionItems(session.getId());
+            List<AnswerRecord> answers = quizMapper.listAnswerRecords(session.getId());
+            SelectedQuestion selectedQuestion = selectQuestion(loadStudent(studentId), session, items, answers);
+            return createSessionItem(session.getId(), itemNo, selectedQuestion);
+        } finally {
+            stringRedisTemplate.delete(lockKey);
+        }
+    }
+
+    private List<Map<String, Object>> buildAnsweredSummary(Long sessionId) {
+        List<QuizSessionItem> items = quizMapper.listSessionItems(sessionId);
+        List<AnswerRecord> answers = quizMapper.listAnswerRecords(sessionId);
+        if (answers.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, AnswerRecord> answerMap = new HashMap<>();
+        for (AnswerRecord answer : answers) {
+            answerMap.put(answer.getSessionItemId(), answer);
+        }
+        List<Map<String, Object>> summary = new ArrayList<>();
+        for (QuizSessionItem item : items) {
+            AnswerRecord answer = answerMap.get(item.getId());
+            if (answer == null) {
+                continue;
+            }
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("itemNo", item.getItemNo());
+            entry.put("isCorrect", answer.getIsCorrect() == 1);
+            entry.put("usedSeconds", answer.getUsedSeconds());
+            entry.put("timeScore", answer.getTimeScore());
+            entry.put("rawScore", answer.getRawScore());
+            summary.add(entry);
+        }
+        return summary;
     }
 
     private QuizSessionItem createSessionItem(Long sessionId, int itemNo, SelectedQuestion selectedQuestion) {

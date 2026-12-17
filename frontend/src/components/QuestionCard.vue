@@ -1,9 +1,9 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { CheckCircle2, XCircle } from '@lucide/vue'
-import { sanitizeHtml } from '../utils/sanitizeHtml'
 import { bindQuestionImageFallback } from '../utils/imageFallback'
-import MatrixMark from './MatrixMark.vue'
+import { sanitizeHtml } from '../utils/sanitizeHtml'
+import { getChapterMeta } from '../utils/tier'
+import { questionTypeLabel } from '../utils/format'
 
 const props = defineProps({
   question: {
@@ -13,10 +13,6 @@ const props = defineProps({
   modelValue: {
     type: String,
     default: '',
-  },
-  secondsElapsed: {
-    type: Number,
-    default: 0,
   },
   feedback: {
     type: Object,
@@ -28,9 +24,12 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['update:modelValue'])
-const cardRef = ref(null)
+const emit = defineEmits(['update:modelValue', 'submit'])
 
+const cardRef = ref(null)
+const inputRef = ref(null)
+
+const chapterMeta = computed(() => getChapterMeta(props.question?.chapterCode))
 const sanitizedStem = computed(() => sanitizeHtml(props.question?.stem || ''))
 const sanitizedOptions = computed(() =>
   (props.question?.options || []).map((option) => ({
@@ -38,99 +37,208 @@ const sanitizedOptions = computed(() =>
     safeText: sanitizeHtml(option.optionText || ''),
   })),
 )
-const correctAnswerKeys = computed(() => (props.feedback?.correctAnswers || []).map((value) => String(value)))
-const correctChoiceOptions = computed(() => {
-  if (props.question?.questionType !== 'CHOICE') {
-    return []
+
+const correctAnswerKeys = computed(() =>
+  (props.feedback?.correctAnswers || []).map((val) => String(val)),
+)
+
+function optionStateClass(optionKey) {
+  const key = String(optionKey)
+  if (!props.feedback) {
+    return { 'is-selected': String(props.modelValue) === key }
   }
-  return sanitizedOptions.value.filter((option) => correctAnswerKeys.value.includes(String(option.optionKey)))
-})
-const correctAnswerText = computed(() => correctAnswerKeys.value.join('；'))
+  const isRight = correctAnswerKeys.value.includes(key)
+  const isPicked = String(props.modelValue) === key
+  return {
+    'is-right': isRight,
+    'is-wrong': isPicked && !isRight,
+  }
+}
 
 function selectChoice(value) {
   if (props.disabled) {
     return
   }
-  emit('update:modelValue', value)
+  emit('update:modelValue', String(value))
 }
 
-function refreshImageFallback() {
-  nextTick(() => bindQuestionImageFallback(cardRef.value))
+function refreshImages() {
+  nextTick(() => {
+    bindQuestionImageFallback(cardRef.value)
+    if (props.question?.questionType === 'BLANK' && !props.disabled) {
+      inputRef.value?.focus()
+    }
+  })
 }
 
-watch(() => props.question, refreshImageFallback, { immediate: true })
-watch(() => props.feedback, refreshImageFallback)
+watch(() => props.question, refreshImages, { immediate: true })
+watch(() => props.feedback, refreshImages)
 </script>
 
 <template>
-  <div v-if="question" ref="cardRef" class="surface panel question-card">
-    <div
-      v-if="feedback"
-      class="answer-feedback"
-      :class="feedback.isCorrect ? 'success' : 'error'"
-    >
-      <div class="answer-feedback-title">
-        <CheckCircle2 v-if="feedback.isCorrect" class="icon-sm" />
-        <XCircle v-else class="icon-sm" />
-        {{ feedback.isCorrect ? '回答正确' : '回答错误' }}
+  <article v-if="question" ref="cardRef" class="question-stage">
+    <!-- Connections-style Grouping Band (8px radius, dark ink, zero purple) -->
+    <div class="band chapter-band" :class="chapterMeta.bandClass">
+      <div class="band-left">
+        <span class="band-chapter">{{ chapterMeta.name }}</span>
+        <span class="font-slab band-code">{{ chapterMeta.code }}</span>
       </div>
-      <div class="inline-meta">
-        <span>本题得分 {{ feedback.rawScore }}</span>
-        <span>时间分 {{ feedback.timeScore }}</span>
-        <span>用时 {{ feedback.usedSeconds }} 秒</span>
-      </div>
-      <div class="correct-answer">
-        <span class="correct-answer-label">正确答案</span>
-        <div v-if="question.questionType === 'CHOICE'" class="correct-choice-list">
-          <div v-for="option in correctChoiceOptions" :key="option.optionKey" class="correct-choice">
-            <strong>{{ option.optionKey }}.</strong>
-            <span class="question-html option-html" v-html="option.safeText"></span>
-          </div>
-        </div>
-        <span v-else>{{ correctAnswerText || '-' }}</span>
+      <div class="band-right">
+        <span>{{ questionTypeLabel(question.questionType) }}</span>
+        <span class="font-slab">Lv.{{ question.difficultyLevel ?? '-' }}</span>
       </div>
     </div>
 
-    <div class="question-head">
-      <div>
-        <div class="button-row" style="width: auto">
-          <MatrixMark :label="question.chapterCode" :value="question.difficultyLevel" tone="paper" />
-          <div>
-            <div class="pill brand">
-              {{ question.questionType === 'CHOICE' ? '选择题' : '填空题' }}
-            </div>
-            <div class="inline-meta" style="margin-top: 8px">
-              <span>章节 {{ question.chapterCode }}</span>
-              <span>难度 {{ question.difficultyLevel }}</span>
-            </div>
-          </div>
-        </div>
-        <div class="question-html question-stem" v-html="sanitizedStem"></div>
-      </div>
-    </div>
+    <!-- Clean Paper Stem (Preserves sanitized HTML & formula images) -->
+    <div class="question-html stem-body" v-html="sanitizedStem"></div>
 
-    <div v-if="question.questionType === 'CHOICE'" class="choice-grid">
+    <!-- Choice Options: 6px Keycap Buttons -->
+    <div v-if="question.questionType === 'CHOICE'" class="choice-list" role="radiogroup" aria-label="题目选项">
       <button
         v-for="option in sanitizedOptions"
         :key="option.optionKey"
-        class="choice-option"
-        :class="{ active: modelValue === option.optionKey }"
+        type="button"
+        class="choice-key"
+        :class="optionStateClass(option.optionKey)"
         :disabled="disabled"
+        :aria-pressed="String(modelValue) === String(option.optionKey)"
         @click="selectChoice(option.optionKey)"
       >
-        <strong>{{ option.optionKey }}.</strong>
-        <span class="question-html option-html" v-html="option.safeText"></span>
+        <span class="choice-letter font-slab">{{ option.optionKey }}.</span>
+        <span class="question-html choice-content" v-html="option.safeText"></span>
       </button>
     </div>
 
-    <div v-else class="field">
-      <label>填入你的答案</label>
+    <!-- Blank Question Input -->
+    <div v-else class="blank-area">
+      <label class="field-label" for="blank-answer-input">填写答案</label>
       <input
+        id="blank-answer-input"
+        ref="inputRef"
         :value="modelValue"
         :disabled="disabled"
-        placeholder="例如 1、[1,0]、[[1,0],[0,1]]"
+        class="text-input blank-input"
+        autocomplete="off"
+        placeholder="例如：1、[1,0]、[[1,0],[0,1]]"
         @input="emit('update:modelValue', $event.target.value)"
+        @keyup.enter="!disabled && emit('submit')"
       />
+      <p class="caption-text">按 Enter 可直接提交答案，数值题支持后端预设容差判定。</p>
     </div>
-  </div>
+  </article>
 </template>
+
+<style scoped>
+.question-stage {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.chapter-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  flex-wrap: wrap;
+}
+
+.band-left,
+.band-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.band-code {
+  font-size: 12px;
+  opacity: 0.78;
+}
+
+.stem-body {
+  font-size: clamp(17px, 2.2vw, 20px);
+  font-weight: 700;
+  line-height: 1.65;
+  color: var(--ink);
+  padding: 4px 0;
+}
+
+.choice-list {
+  display: grid;
+  gap: 10px;
+}
+
+.choice-key {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-key);
+  border: 1.5px solid var(--rule);
+  background: var(--paper);
+  text-align: left;
+  color: var(--ink);
+  min-height: 52px;
+  transition: border-color 130ms ease, background-color 130ms ease;
+}
+
+.choice-key:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--paper-subtle);
+}
+
+.choice-key.is-selected {
+  border: 2px solid var(--ink);
+  background: var(--paper-subtle);
+  padding: 13.5px 15.5px;
+}
+
+.choice-key.is-right {
+  border: 2px solid var(--tile-green);
+  background: var(--success-bg);
+  opacity: 1;
+}
+
+.choice-key.is-wrong {
+  border: 2px solid var(--tile-gray);
+  background: var(--paper-subtle);
+  color: var(--ink-2);
+  opacity: 0.85;
+}
+
+.choice-key:disabled {
+  opacity: 0.78;
+}
+
+.choice-key.is-right:disabled {
+  opacity: 1;
+}
+
+.choice-letter {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.choice-content {
+  font-size: 15px;
+  font-weight: 500;
+  min-width: 0;
+}
+
+.blank-area {
+  display: grid;
+  gap: 8px;
+}
+
+.blank-input {
+  min-height: 48px;
+  font-size: 16px;
+}
+</style>

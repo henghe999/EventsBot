@@ -1,0 +1,61 @@
+/* ==========================================================================
+   Design Tokens — NYT Games Editorial Puzzle System (Zero Purple)
+   Two strict, non-mixing color grammars:
+     1) Judgment Tiles (strictly square, 0px radius, white text):
+        --tile-green / --tile-yellow / --tile-gray
+     2) Grouping Bands (strictly 8px radius, #121213 ink text):
+        --band-yellow / --band-green / --band-blue / --band-terracotta
+   Zero gradients, zero drop shadows, zero frosted glass, zero nested cards.
+   ========================================================================== */
+
+:root {
+  /* Paper & Ink */
+  --paper: #ffffff;
+  --paper-subtle: #f7f7f5;
+  --field: #e3e3e1;
+  --ink: #121213;
+  --ink-2: #5f6368;
+  --ink-3: #9aa0a6;
+  --rule: #d3d6da;
+  --rule-strong: #121213;
+
+  /* Grammar 1: Judgment Tiles (square 0px only) */
+  --tile-green: #6aaa64;
+  --tile-yellow: #c9b458;
+  --tile-gray: #787c7e;
+  --danger-ink: #b9382f;
+  --danger-bg: #fdf2f2;
+  --danger-rule: #e6b8b5;
+  --success-ink: #2f6b2a;
+  --success-bg: #f2f8f1;
+  --success-rule: #b8d8b5;
+
+  /* Grammar 2: Grouping Bands (8px bands & 6px small squares only, zero purple) */
+  --band-yellow: #f7df72;
+  --band-green: #a8cc7a;
+  --band-blue: #9ec5e8;
+  --band-terracotta: #f0b089;
+
+  /* Typography */
+  --font-slab: Rockwell, "Rockwell Nova", Georgia, Cambria, "Times New Roman", serif;
+  --font-ui: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radius Discipline */
+  --radius-tile: 0px;
+  --radius-key: 6px;
+  --radius-band: 8px;
+  --radius-card: 10px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --container-max: 1040px;
+  --quiz-max: 760px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+}

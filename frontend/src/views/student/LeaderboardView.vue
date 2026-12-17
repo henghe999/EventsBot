@@ -1,34 +1,52 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { Crown, Medal, Trophy } from '@lucide/vue'
-import { fetchGlobalLeaderboard, fetchClassLeaderboard } from '../../api/leaderboard'
+import { RefreshCw } from '@lucide/vue'
+import { fetchClassLeaderboard, fetchGlobalLeaderboard } from '../../api/leaderboard'
 import { fetchTeacherClasses } from '../../api/teacher'
 import DataTable from '../../components/DataTable.vue'
+import PaginationBar from '../../components/ui/PaginationBar.vue'
+import SkeletonBlock from '../../components/ui/SkeletonBlock.vue'
 import { sessionState } from '../../store/session'
 import { formatScore } from '../../utils/format'
+import { getRatingBand } from '../../utils/tier'
 
 const mode = ref('global')
 const page = ref({ pageNo: 1, pageSize: 20 })
-const jumpPage = ref(1)
 const leaderboard = ref({ records: [], total: 0 })
+const topThree = ref([])
 const classOptions = ref([])
 const selectedClassId = ref(sessionState.user?.classId || null)
+const loading = ref(true)
 const errorMessage = ref('')
 
 const columns = [
-  { key: 'rank', label: '排名' },
-  { key: 'nickname', label: '昵称' },
-  { key: 'rating', label: 'Rating' },
+  { key: 'rank', label: '排名', width: '76px' },
+  { key: 'nickname', label: '学生' },
+  { key: 'band', label: '段位', width: '110px' },
+  { key: 'rating', label: 'Rating', width: '110px' },
   { key: 'className', label: '班级' },
-  { key: 'completedSessions', label: '完成场次' },
-  { key: 'avgRawScore', label: '平均分' },
+  { key: 'completedSessions', label: '完成场次', width: '96px' },
+  { key: 'avgRawScore', label: '场均分', width: '96px' },
 ]
 
-const totalPages = computed(() => Math.max(1, Math.ceil((leaderboard.value.total || 0) / page.value.pageSize)))
-const hasRows = computed(() => (leaderboard.value.records || []).length > 0)
-const canPrev = computed(() => hasRows.value && page.value.pageNo > 1)
-const canNext = computed(() => hasRows.value && page.value.pageNo < totalPages.value)
-const podiumRows = computed(() => (leaderboard.value.records || []).slice(0, 3))
+const currentUserId = computed(() => sessionState.user?.userId ?? sessionState.user?.id ?? null)
+const currentUsername = computed(() => sessionState.user?.username || '')
+
+function isSelfRow(row) {
+  if (!row) return false
+  const rowUserId = row.userId ?? row.studentId ?? row.id
+  if (currentUserId.value && rowUserId && String(rowUserId) === String(currentUserId.value)) {
+    return true
+  }
+  if (currentUsername.value && row.username && row.username === currentUsername.value) {
+    return true
+  }
+  return false
+}
+
+function rowClass(row) {
+  return isSelfRow(row) ? 'is-self' : ''
+}
 
 async function loadClasses() {
   if (sessionState.user?.role === 'STUDENT') {
@@ -41,158 +59,298 @@ async function loadClasses() {
   }
 }
 
-async function loadLeaderboard() {
+async function fetchLeaderboardPage(targetPageNo, targetPageSize) {
+  if (mode.value === 'class') {
+    if (!selectedClassId.value) {
+      return { records: [], total: 0 }
+    }
+    return fetchClassLeaderboard(selectedClassId.value, {
+      pageNo: targetPageNo,
+      pageSize: targetPageSize,
+    })
+  }
+  return fetchGlobalLeaderboard({
+    pageNo: targetPageNo,
+    pageSize: targetPageSize,
+  })
+}
+
+async function loadLeaderboard(refreshTop = false) {
+  loading.value = true
   errorMessage.value = ''
   try {
-    if (page.value.pageNo > totalPages.value && leaderboard.value.total > 0) {
-      page.value.pageNo = totalPages.value
+    const data = await fetchLeaderboardPage(page.value.pageNo, page.value.pageSize)
+    leaderboard.value = data || { records: [], total: 0 }
+    if (page.value.pageNo === 1) {
+      topThree.value = (leaderboard.value.records || []).slice(0, 3)
+    } else if (refreshTop || !topThree.value.length) {
+      const firstPage = await fetchLeaderboardPage(1, 3)
+      topThree.value = (firstPage?.records || []).slice(0, 3)
     }
-    jumpPage.value = page.value.pageNo
-    if (mode.value === 'class') {
-      if (!selectedClassId.value) {
-        leaderboard.value = { records: [], total: 0 }
-        return
-      }
-      leaderboard.value = await fetchClassLeaderboard(selectedClassId.value, page.value)
-      return
-    }
-    leaderboard.value = await fetchGlobalLeaderboard(page.value)
   } catch (error) {
-    errorMessage.value = error.message || '加载排行榜失败'
+    errorMessage.value = error?.message || '加载排行榜失败'
+  } finally {
+    loading.value = false
   }
 }
 
 async function setMode(nextMode) {
-  if (mode.value === nextMode) {
-    return
-  }
+  if (mode.value === nextMode) return
   mode.value = nextMode
-  await resetAndLoad()
-}
-
-async function resetAndLoad() {
   page.value.pageNo = 1
-  jumpPage.value = 1
-  await loadLeaderboard()
+  topThree.value = []
+  await loadLeaderboard(true)
 }
 
-async function changePage(nextPage) {
-  const normalized = Math.min(Math.max(1, Number(nextPage) || 1), totalPages.value)
-  if (normalized === page.value.pageNo) {
-    jumpPage.value = normalized
-    return
-  }
-  page.value.pageNo = normalized
-  jumpPage.value = normalized
-  await loadLeaderboard()
+async function handleClassChange() {
+  page.value.pageNo = 1
+  topThree.value = []
+  await loadLeaderboard(true)
 }
 
-async function changePageSize(event) {
-  page.value.pageSize = Number(event.target.value)
-  await resetAndLoad()
-}
-
-async function submitJumpPage() {
-  await changePage(jumpPage.value)
+async function handlePageChange({ pageNo, pageSize }) {
+  page.value.pageNo = pageNo
+  page.value.pageSize = pageSize
+  await loadLeaderboard(false)
 }
 
 onMounted(async () => {
-  await loadClasses()
-  await loadLeaderboard()
+  try {
+    await loadClasses()
+  } catch (error) {
+    errorMessage.value = error?.message || '加载班级列表失败'
+  }
+  await loadLeaderboard(true)
 })
 </script>
 
 <template>
-  <div class="content-grid">
-    <div class="panel surface leaderboard-hero">
-      <div class="panel-head">
-        <div>
-          <div class="brand-tag">Rating 榜</div>
-          <div class="page-title">排行榜</div>
-          <div class="subtle">按当前 Rating 排序，班级榜跟随所选班级刷新。</div>
-        </div>
-        <div class="pill accent">
-          <Trophy class="icon-sm" />
-          共 {{ leaderboard.total || 0 }} 人
-        </div>
+  <div class="page-stack">
+    <div class="board-header">
+      <div>
+        <h2 class="page-heading">排行榜</h2>
+        <p class="muted-text" style="margin-top: 4px">
+          按长期 Rating 排序，共 <strong class="font-slab">{{ leaderboard.total || 0 }}</strong> 名学生上榜。
+        </p>
       </div>
-      <div v-if="podiumRows.length" class="leaderboard-podium">
-        <div v-for="row in podiumRows" :key="row.rank || row.id" class="podium-card">
-          <div class="pill accent">
-            <Crown v-if="Number(row.rank) === 1" class="icon-sm" />
-            <Medal v-else class="icon-sm" />
-            第 {{ row.rank }} 名
-          </div>
-          <strong>{{ row.nickname || row.username || '未命名账户' }}</strong>
-          <div class="subtle" style="margin-top: 8px">Rating {{ formatScore(row.rating) }}</div>
+
+      <div class="board-controls">
+        <div class="segment-tabs">
+          <button type="button" class="segment-tab" :class="{ active: mode === 'global' }" @click="setMode('global')">
+            全站榜
+          </button>
+          <button type="button" class="segment-tab" :class="{ active: mode === 'class' }" @click="setMode('class')">
+            班级榜
+          </button>
         </div>
+
+        <select
+          v-if="mode === 'class' && sessionState.user?.role !== 'STUDENT'"
+          v-model="selectedClassId"
+          class="select-input class-select"
+          aria-label="选择班级"
+          @change="handleClassChange"
+        >
+          <option v-for="item in classOptions" :key="item.id" :value="item.id">
+            {{ item.className }}
+          </option>
+        </select>
+
+        <button type="button" class="pill-btn sm pill-subtle" :disabled="loading" @click="loadLeaderboard(true)">
+          <RefreshCw class="icon-xs" />
+          <span>刷新</span>
+        </button>
       </div>
     </div>
 
-    <div class="panel surface">
-      <div class="panel-head">
-        <div class="button-row">
-          <button class="tab-button" :class="{ active: mode === 'global' }" @click="setMode('global')">全站榜</button>
-          <button class="tab-button" :class="{ active: mode === 'class' }" @click="setMode('class')">班级榜</button>
-          <select
-            v-if="mode === 'class' && sessionState.user?.role !== 'STUDENT'"
-            v-model="selectedClassId"
-            @change="resetAndLoad"
-          >
-            <option v-for="item in classOptions" :key="item.id" :value="item.id">
-              {{ item.className }}
-            </option>
-          </select>
+    <div v-if="errorMessage" class="notice-strip error" role="alert">{{ errorMessage }}</div>
+
+    <!-- Fixed Top 3 Strip (Never changes when paginating to page 2+) -->
+    <section v-if="topThree.length" class="top-strip" aria-label="前三名">
+      <div
+        v-for="(row, index) in topThree"
+        :key="row.rank || index"
+        class="top-card"
+        :class="index === 0 ? 'top-first' : 'top-runner'"
+      >
+        <div class="top-card-left">
+          <span class="font-slab top-rank">No. {{ row.rank }}</span>
+          <div class="top-name">{{ row.nickname || row.username || '未命名学生' }}</div>
+          <div class="caption-text">{{ row.className || '–' }}</div>
+        </div>
+        <div class="top-card-right">
+          <div class="font-slab top-rating">{{ formatScore(row.rating) }}</div>
+          <span class="band top-band" :class="getRatingBand(row.rating).bandClass">
+            {{ getRatingBand(row.rating).name }}
+          </span>
         </div>
       </div>
+    </section>
 
-      <DataTable :columns="columns" :rows="leaderboard.records || []" empty-text="暂无排行榜数据">
+    <SkeletonBlock v-if="loading && !leaderboard.records?.length" :rows="6" height="22px" />
+
+    <section v-else class="section-block">
+      <DataTable
+        :columns="columns"
+        :rows="leaderboard.records || []"
+        :row-class="rowClass"
+        empty-text="暂无排行榜数据"
+      >
         <template #cell-rank="{ row }">
-          <span class="rank-badge">{{ row.rank }}</span>
+          <span class="font-slab rank-num">{{ row.rank }}</span>
+        </template>
+        <template #cell-nickname="{ row }">
+          <div class="name-cell">
+            <span v-if="isSelfRow(row)" class="tile tile-green self-tile">我</span>
+            <strong>{{ row.nickname || row.username || '未命名学生' }}</strong>
+          </div>
+        </template>
+        <template #cell-band="{ row }">
+          <span class="band mini-band" :class="getRatingBand(row.rating).bandClass">
+            {{ getRatingBand(row.rating).name }}
+          </span>
         </template>
         <template #cell-rating="{ row }">
-          {{ formatScore(row.rating) }}
+          <strong class="font-slab">{{ formatScore(row.rating) }}</strong>
         </template>
         <template #cell-avgRawScore="{ row }">
-          {{ formatScore(row.avgRawScore) }}
+          <span class="tabular-nums">{{ formatScore(row.avgRawScore) }}</span>
         </template>
       </DataTable>
 
-      <div class="pagination-bar">
-        <div class="inline-meta">
-          <span>共 {{ leaderboard.total || 0 }} 条记录</span>
-          <span>第 {{ page.pageNo }} / {{ totalPages }} 页</span>
-        </div>
-        <div class="pagination-controls">
-          <button class="button-ghost pagination-button" :disabled="!canPrev" @click="changePage(1)">首页</button>
-          <button class="button-ghost pagination-button" :disabled="!canPrev" @click="changePage(page.pageNo - 1)">上一页</button>
-          <label class="pagination-jump">
-            <span>页码</span>
-            <input
-              v-model.number="jumpPage"
-              type="number"
-              min="1"
-              :max="totalPages"
-              :disabled="!hasRows"
-              @change="submitJumpPage"
-              @keyup.enter="submitJumpPage"
-            />
-          </label>
-          <button class="button-ghost pagination-button" :disabled="!canNext" @click="changePage(page.pageNo + 1)">下一页</button>
-          <button class="button-ghost pagination-button" :disabled="!canNext" @click="changePage(totalPages)">末页</button>
-          <label class="pagination-size">
-            <span>每页</span>
-            <select :value="page.pageSize" @change="changePageSize">
-              <option :value="10">10</option>
-              <option :value="20">20</option>
-              <option :value="50">50</option>
-              <option :value="100">100</option>
-            </select>
-          </label>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="errorMessage" class="message-bar error">{{ errorMessage }}</div>
+      <PaginationBar
+        :total="leaderboard.total || 0"
+        :page-no="page.pageNo"
+        :page-size="page.pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :disabled="loading"
+        show-jump
+        show-size
+        unit-label="人"
+        @change="handlePageChange"
+      />
+    </section>
   </div>
 </template>
+
+<style scoped>
+.board-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.board-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.class-select {
+  width: auto;
+  min-width: 150px;
+  min-height: 36px;
+  padding: 6px 10px;
+}
+
+.top-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.top-card {
+  border-radius: var(--radius-card);
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.top-first {
+  background: var(--field);
+}
+
+.top-runner {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+
+.top-card-left {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.top-rank {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.top-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-card-right {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.top-rating {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.top-band {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.rank-num {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.self-tile {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+}
+
+.mini-band {
+  display: inline-block;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+@media (max-width: 768px) {
+  .top-strip {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

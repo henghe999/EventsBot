@@ -1,32 +1,73 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { fetchProfile } from '../api/auth'
 import { clearSession, sessionState, setUser } from '../store/session'
-import AdminDashboardView from '../views/admin/AdminDashboardView.vue'
-import LoginView from '../views/auth/LoginView.vue'
-import RegisterView from '../views/auth/RegisterView.vue'
-import QuizResultView from '../views/quiz/QuizResultView.vue'
-import QuizSessionView from '../views/quiz/QuizSessionView.vue'
-import LeaderboardView from '../views/student/LeaderboardView.vue'
-import StudentHomeView from '../views/student/StudentHomeView.vue'
-import StudentSettingsView from '../views/student/StudentSettingsView.vue'
-import TeacherDashboardView from '../views/teacher/TeacherDashboardView.vue'
+import { setUnauthorizedHandler } from '../utils/request'
 
 const routes = [
   { path: '/', redirect: '/login' },
-  { path: '/login', component: LoginView, meta: { guest: true } },
-  { path: '/register', component: RegisterView, meta: { guest: true } },
-  { path: '/student/home', component: StudentHomeView, meta: { roles: ['STUDENT'] } },
-  { path: '/student/settings', component: StudentSettingsView, meta: { roles: ['STUDENT'] } },
-  { path: '/leaderboard', component: LeaderboardView, meta: { roles: ['STUDENT', 'TEACHER', 'ADMIN'] } },
-  { path: '/quiz/session/:id', component: QuizSessionView, meta: { roles: ['STUDENT'] } },
-  { path: '/quiz/result/:id', component: QuizResultView, meta: { roles: ['STUDENT'] } },
-  { path: '/teacher/dashboard', component: TeacherDashboardView, meta: { roles: ['TEACHER', 'ADMIN'] } },
-  { path: '/admin/dashboard', component: AdminDashboardView, meta: { roles: ['ADMIN'] } },
+  {
+    path: '/login',
+    component: () => import('../views/auth/LoginView.vue'),
+    meta: { guest: true },
+  },
+  {
+    path: '/register',
+    component: () => import('../views/auth/RegisterView.vue'),
+    meta: { guest: true },
+  },
+  {
+    path: '/student/home',
+    component: () => import('../views/student/StudentHomeView.vue'),
+    meta: { roles: ['STUDENT'] },
+  },
+  {
+    path: '/student/settings',
+    component: () => import('../views/student/StudentSettingsView.vue'),
+    meta: { roles: ['STUDENT'] },
+  },
+  {
+    path: '/leaderboard',
+    component: () => import('../views/student/LeaderboardView.vue'),
+    meta: { roles: ['STUDENT', 'TEACHER', 'ADMIN'] },
+  },
+  {
+    path: '/quiz/session/:id',
+    component: () => import('../views/quiz/QuizSessionView.vue'),
+    meta: { roles: ['STUDENT'], immersive: true },
+  },
+  {
+    path: '/quiz/result/:id',
+    component: () => import('../views/quiz/QuizResultView.vue'),
+    meta: { roles: ['STUDENT'] },
+  },
+  {
+    path: '/teacher/dashboard',
+    component: () => import('../views/teacher/TeacherDashboardView.vue'),
+    meta: { roles: ['TEACHER', 'ADMIN'] },
+  },
+  {
+    path: '/admin/dashboard',
+    component: () => import('../views/admin/AdminDashboardView.vue'),
+    meta: { roles: ['ADMIN'] },
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: () => (sessionState.token ? sessionState.user?.defaultRoute || '/student/home' : '/login'),
+  },
 ]
 
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior() {
+    return { top: 0 }
+  },
+})
+
+setUnauthorizedHandler(() => {
+  if (router.currentRoute.value.path !== '/login') {
+    router.replace('/login')
+  }
 })
 
 router.beforeEach(async (to) => {
@@ -34,7 +75,7 @@ router.beforeEach(async (to) => {
     try {
       const profile = await fetchProfile()
       setUser(profile)
-    } catch (error) {
+    } catch {
       clearSession()
     }
   }

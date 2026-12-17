@@ -8,7 +8,7 @@ const accounts = {
 
 async function login(page, account) {
   await page.goto('/login');
-  await page.getByPlaceholder('请输入学号').fill(account.username);
+  await page.getByPlaceholder('请输入学号或教工账号').fill(account.username);
   await page.getByPlaceholder('输入登录密码').fill(account.password);
   await page.getByRole('button', { name: '登录系统' }).click();
 }
@@ -18,14 +18,14 @@ async function expectNoMobileLayoutRegression(page) {
   await expect(page.locator('body')).not.toContainText('PROJECT DELIVERY BUILD');
   await expect(page.locator('body')).not.toContainText('Failed to parse json');
   const bodyText = await page.locator('body').textContent();
-  expect(bodyText || '').not.toMatch(/\?{2,}|�|Failed to parse json|LINEAR ALGEBRA LAB|PROJECT DELIVERY BUILD/);
+  expect(bodyText || '').not.toMatch(/\?{2,}|\uFFFD|Failed to parse json|LINEAR ALGEBRA LAB|PROJECT DELIVERY BUILD/);
   const metrics = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
-    sidebarHeight: document.querySelector('.sidebar')?.getBoundingClientRect().height || 0,
+    mastheadHeight: document.querySelector('.masthead')?.getBoundingClientRect().height || 0,
   }));
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
-  expect(metrics.sidebarHeight).toBeLessThan(260);
+  expect(metrics.mastheadHeight).toBeLessThan(120);
 }
 
 test('student mobile path covers home leaderboard quiz exit and result', async ({ page }) => {
@@ -36,7 +36,7 @@ test('student mobile path covers home leaderboard quiz exit and result', async (
 
   await page.getByRole('button', { name: '查看排行榜' }).click();
   await expect(page).toHaveURL(/\/leaderboard/);
-  await expect(page.locator('main .page-title', { hasText: '排行榜' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '排行榜' })).toBeVisible();
   await expectNoMobileLayoutRegression(page);
   await expect(page.getByText(/第\s+1\s+\/\s+\d+\s+页/)).toBeVisible();
   const nextPageButton = page.getByRole('button', { name: '下一页' });
@@ -48,26 +48,24 @@ test('student mobile path covers home leaderboard quiz exit and result', async (
   }
 
   await page.goto('/student/home');
-  await page.getByRole('button', { name: '开始做题' }).click();
+  const playButton = page.getByRole('button', { name: /开始做题|继续做题/ }).first();
+  await playButton.click();
   await expect(page).toHaveURL(/\/quiz\/session\/\d+/);
   await expect(page.getByRole('button', { name: '退出考试' })).toBeVisible();
   await expectNoMobileLayoutRegression(page);
 
-  const choiceButtons = page.locator('.choice-option');
+  const choiceButtons = page.locator('.choice-key');
   if (await choiceButtons.count()) {
     await choiceButtons.nth(0).click();
   } else {
-    await page.getByPlaceholder('例如 1、[1,0]、[[1,0],[0,1]]').fill('1');
+    await page.locator('#blank-answer-input').fill('1');
   }
   await page.getByRole('button', { name: '提交答案' }).click();
-  await expect(page.locator('.message-bar')).toBeVisible();
+  await expect(page.locator('.feedback-strip')).toBeVisible();
   await expect(page.getByText(/已完成\s+[1-9]\d*\s+\/\s+20/)).toBeVisible();
 
-  page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toContain('退出考试');
-    await dialog.accept();
-  });
-  await page.getByRole('button', { name: '退出考试' }).click({ noWaitAfter: true });
+  await page.getByRole('button', { name: '退出考试' }).click();
+  await page.getByRole('button', { name: '提前结束并结算' }).click();
   await expect(page).toHaveURL(/\/quiz\/result\/\d+/);
   const ratingAfter = await page.evaluate(async () => {
     const sessionId = window.location.pathname.match(/\/quiz\/result\/(\d+)/)?.[1];
@@ -82,30 +80,30 @@ test('student mobile path covers home leaderboard quiz exit and result', async (
     const user = JSON.parse(localStorage.getItem('linear-algebra-user') || '{}');
     return Number(user.rating).toFixed(2);
   })).toBe(ratingAfter);
-  await expect(page.locator('.sidebar-account')).toContainText(`Rating ${ratingAfter}`);
+  await expect(page.locator('.account-sub')).toContainText(`Rating ${ratingAfter}`);
 });
 
 test('teacher mobile path covers dashboard students and rating detail', async ({ page }) => {
   await login(page, accounts.teacher);
   await expect(page).toHaveURL(/\/teacher\/dashboard/);
-  await expect(page.locator('main .page-title', { hasText: '教师后台' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '教师后台' })).toBeVisible();
   await expectNoMobileLayoutRegression(page);
 
   await page.getByRole('button', { name: '学生管理' }).click();
-  await expect(page.locator('.panel-title', { hasText: '班级学生' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '班级学生' })).toBeVisible();
   await expectNoMobileLayoutRegression(page);
 });
 
 test('admin mobile path covers teachers classes and configs', async ({ page }) => {
   await login(page, accounts.admin);
   await expect(page).toHaveURL(/\/admin\/dashboard/);
-  await expect(page.locator('main .page-title', { hasText: '管理员后台' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '管理员后台' })).toBeVisible();
   await expectNoMobileLayoutRegression(page);
 
   await page.getByRole('button', { name: '班级' }).click();
-  await expect(page.locator('.panel-title', { hasText: '创建班级' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '创建班级' })).toBeVisible();
   await page.getByRole('button', { name: '配置' }).click();
-  await expect(page.locator('.panel-title', { hasText: 'rating.max' })).toBeVisible();
+  await expect(page.locator('.config-key', { hasText: 'rating.max' })).toBeVisible();
   await expectNoMobileLayoutRegression(page);
 });
 

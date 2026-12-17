@@ -18,5 +18,7 @@ public final class QuizDto {
         private String answer;
 
         private String clientSubmitAt;
+
+        private Boolean deferNextQuestion;
     }
 }
